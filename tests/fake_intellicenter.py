@@ -108,6 +108,10 @@ class FakeIntelliCenter:
         finally:
             if writer in self.writers:
                 self.writers.remove(writer)
+            # close our side too: since Python 3.12 Server.wait_closed() waits
+            # for every client transport, and a peer hanging up only half
+            # closes it, so stop() would otherwise wait forever
+            writer.close()
 
     def _params(self, objnam, keys):
         stored = self.objects.get(objnam, {})
