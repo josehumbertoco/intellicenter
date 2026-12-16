@@ -241,9 +241,11 @@ class PoolSensor(PoolEntity, SensorEntity):
         try:
             number = float(value)
         except (TypeError, ValueError):
-            # nothing we can do arithmetic on, hand it over untouched
+            # every sensor here has a measurement state class, which Home
+            # Assistant rejects a non numeric state for (the state write
+            # raises): report unknown instead
             _LOGGER.debug(f"non numeric value {value} for {self._attribute_key}")
-            return value
+            return None
 
         # some sensors, like variable speed pumps, can vary constantly
         # so rounding their value to a nearest multiplier of 'rounding'

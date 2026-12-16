@@ -1,6 +1,7 @@
 """Pentair Intellicenter water heaters."""
 
 import logging
+import math
 from typing import Any, Optional
 
 from homeassistant.components.water_heater import (
@@ -75,6 +76,9 @@ class PoolWaterHeater(PoolEntity, WaterHeaterEntity, RestoreEntity):
 
     LAST_HEATER_ATTR = "LAST_HEATER"
 
+    # IntelliCenter only takes whole degrees (LOTMP is an integer)
+    _attr_target_temperature_step = 1.0
+
     def __init__(
         self,
         entry: ConfigEntry,
@@ -125,8 +129,8 @@ class PoolWaterHeater(PoolEntity, WaterHeaterEntity, RestoreEntity):
         return WaterHeaterEntityFeature.TARGET_TEMPERATURE | WaterHeaterEntityFeature.OPERATION_MODE
 
     @property
-    def temperature_unit(self):
-        """Return the unit of measurement used by the platform."""
+    def native_temperature_unit(self):
+        """Return the unit the system reports temperatures in."""
         return self.pentairTemperatureSettings()
 
     @property
@@ -140,12 +144,12 @@ class PoolWaterHeater(PoolEntity, WaterHeaterEntity, RestoreEntity):
         return 40.0 if self._controller.systemInfo.usesMetric else 104.0
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """Return the current temperature."""
         return self._temperature(LSTTMP_ATTR)
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         """Return the temperature we try to reach."""
         return self._temperature(LOTMP_ATTR)
 
@@ -158,10 +162,20 @@ class PoolWaterHeater(PoolEntity, WaterHeaterEntity, RestoreEntity):
             # the system has not reported this temperature (yet)
             return None
 
-    def set_temperature(self, **kwargs):
-        """Set new target temperatures."""
+    async def async_set_temperature(self, **kwargs):
+        """Set new target temperatures.
+
+        async so the request is written from the event loop: the synchronous
+        variant runs in an executor thread, and the protocol's transport and
+        flow-control state are not thread safe.
+        """
         target_temperature = kwargs.get(ATTR_TEMPERATURE)
-        self.requestChanges({LOTMP_ATTR: str(int(target_temperature))})
+        # Home Assistant may hand over a converted, fractional value (a
+        # Celsius setpoint on a Fahrenheit system): round half up rather than
+        # truncate, so 85.9 becomes 86 and not 85
+        self.requestChanges(
+            {LOTMP_ATTR: str(math.floor(float(target_temperature) + 0.5))}
+        )
 
     def _heaterName(self, objnam):
         """Return the name to show for a heater, never None."""
@@ -185,7 +199,7 @@ class PoolWaterHeater(PoolEntity, WaterHeaterEntity, RestoreEntity):
             self._heaterName(heater) for heater in self._heater_list
         ]
 
-    def set_operation_mode(self, operation_mode):
+    async def async_set_operation_mode(self, operation_mode):
         """Set new target operation mode."""
         if operation_mode == STATE_OFF:
             self._turnOff()

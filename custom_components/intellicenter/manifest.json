@@ -9,7 +9,7 @@
     "issue_tracker": "https://github.com/josehumbertoco/intellicenter/issues",
     "quality_scale": "gold",
     "requirements": [],
-    "version": "2.1.1",
+    "version": "2.2.0",
     "zeroconf": [
         { "type":"_http._tcp.local.", "name":"pentair*" }
       ]

@@ -2,5 +2,6 @@
     "name": "Pentair IntelliCenter",
     "domains": ["sensor","binary_sensor","light","switch","water_heater","number","cover"],
     "iot_class": ["Local Push"],
-    "render_readme": "True"
+    "render_readme": true,
+    "homeassistant": "2026.11.0"
   }
