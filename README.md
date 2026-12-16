@@ -1,91 +1,121 @@
-# Pentair Intellicenter for Home Assistant
+# Pentair IntelliCenter for Home Assistant
 
-[![hacs][hacsbadge]][hacs]
 [![GitHub Release][releases-shield]][releases]
+[![License][license-shield]](LICENSE)
+[![Tests][tests-shield]][tests]
+
+A Home Assistant custom integration for Pentair IntelliCenter pool controllers.
+It talks to the IntelliCenter directly over your local network and receives
+changes as they happen ("local push"), with no cloud service and no polling.
+
+This is a maintained fork of [dwradcliffe/intellicenter][upstream], itself
+derived from Jean-Luc Vaillant's original [jlvaillant/intellicenter][original].
+The fork concentrates on bug fixes, connection robustness and keeping up with
+Home Assistant API changes rather than on new features. See
+[CHANGELOG.md](CHANGELOG.md) for what changed.
+
+## Requirements
+
+- Home Assistant **2026.11 or later** (from release 2.2.0). On older Home
+  Assistant versions, use release 2.1.1.
+- An IntelliCenter reachable from Home Assistant on your local network
+  (TCP port 6681). The integration works regardless of the IntelliCenter's
+  security setting.
 
 ## Installation
 
-### From HACS
+### From the Marketplace (recommended)
 
-1. Install HACS if you haven't already (see [installation guide](https://hacs.netlify.com/docs/installation/manual)).
-2. Add custom repository `https://github.com/josehumbertoco/intellicenter` as "Integration" in the settings tab of HACS.
-3. Find and install "Pentair Intellicenter" integration in HACS's "Integrations" tab.
-4. Restart your Home Assistant.
-5. 'Pentair Intellicenter' should appear thru discovery in your Home Assistant Integration's page
+1. In Home Assistant, go to **Settings** > **Marketplace**.
+2. Select **Add from link** (upper-right corner), enter
+   `https://github.com/josehumbertoco/intellicenter`, and select **Add**. If
+   asked for a type, choose **Integration**.
+3. Open **Pentair IntelliCenter** in the list and select **Install**.
+4. Restart Home Assistant.
 
-### Features
+If you were using HACS before upgrading to 2026.11, an existing installation of
+this repository is migrated to the Marketplace automatically.
 
-- Connect to a Pentair Intellicenter thru the local (network) interface
-- supports Zeroconf discovery
-- reconnects itself gracefully in the Intellicenter reboots and/or gets disconnected,
-  and checks regularly that the connection is still alive so a connection that died
-  without the socket noticing is detected instead of going silently stale
-- "Local push" makes system very responsive
-- The integration works independently of the security setting on the Intellicenter
+### Manually
 
-### Entities created
+Copy `custom_components/intellicenter` from this repository into the
+`custom_components` folder of your Home Assistant configuration directory, then
+restart Home Assistant.
 
-- for each body of water (like Pool and Spa) it creates:
-    - a switch to turn the body on and off
-    - a sensor for the last temperature
-    - a sensor for the desired temperature
-    - a water heater entity (if applicable):
-        - choose a heater from the list to enable it, set to OFF otherwise
-        - status is 'OFF', 'IDLE' (if heater is enabled but NOT running) or
-          'ON' is the heater is currently running
-        Note that the water heater supports turn_on and turn_off operations.
-        for turn_on, it will reuse the last heater chosen.
-- for each heater, a binary sensor will indicate is the heater is running
-  independently of which body is heating
-- creates a switch for all circuits marked as "Featured" on the IntelliCenter
-  (for example "Cleaner" or "Spa Blower)
-- for each light (and light show) it creates a Light entity
-  Note that color effects are only supported for IntelliBrite or MagicStream lights
-- for each schedule, a binary_sensor will indicate if the schedule is currently running
-  Note that these entities are disabled by default, enable them from the entity registry
-  A schedule the system reports no state for shows as 'unknown' rather than 'off'
-- if the pool has a IntelliChem unit, sensors will be created for
-  ph level, ORP level, ph tank level and ORP tank level
-- if the pool has an IntelliChlor unit, it creates
-  a sensor for the salt level, a switch for "Superchlorinate", and a number entity
-  for the output percentage of each body the unit is configured for
-- for each pool cover, a cover entity is created
-  Note that it reports open/closed based on the cover's "normally on" setting
-- a switch controls "Vacation mode". It's disabled by default
-- for each pump, a binary_sensor is created
-  if the pump supports these features, sensors will reflect power consumption, RPM and GPM
-  Note that the power usage is rounded to the nearest 25W to reduced the amount of changes in HA
-  Also note that depending on the setting of the pump, RPM or GPM can fluctuate constantly.
-- a binary_sensor will indicate if the system is in Freeze prevention mode
-- sensors will be created for each sensor in the system (like Water and Air)
-  Note that a Solar sensor might also be present even if (like in my case) its value
-  is not relevant
+### Setup
 
-### Connection handling
+The IntelliCenter is normally discovered automatically (Zeroconf) and shows up
+under **Settings** > **Devices & services**. If it does not, select
+**Add Integration**, search for **Pentair IntelliCenter** and enter the
+controller's IP address.
 
-The integration keeps a single TCP connection open to the IntelliCenter and
-receives updates as they happen ("local push"), so it does not poll.
+## Entities
 
-- whenever the connection has been silent for 30 seconds it sends a small
-  request to confirm the system is still there, and drops and reconnects the
-  connection if no answer arrives within a further 30 seconds. Anything
-  received counts, so a busy system is never probed. Without this, a connection
-  that dies without the socket noticing — a system reboot, a Wi-Fi drop, a
-  router dropping an idle NAT entry — would leave the integration silently
-  stale, showing values that never change again
-- on disconnection, entities are marked unavailable and reconnection is retried
-  with an exponential backoff starting at 30 seconds and capped at 5 minutes
-- when the connection comes back, entities are re-bound to the pool objects and
-  refreshed. Objects removed from the system while disconnected leave their
-  entity unavailable
-- the timings live in `custom_components/intellicenter/pyintellicenter/controller.py`
-  as `KEEPALIVE_INTERVAL`, `KEEPALIVE_TIMEOUT` and `MAX_TIME_BETWEEN_RECONNECTS`.
-  Raise the timeout if a busy or slow system produces spurious reconnections
-  (they are logged as `no answer from <host> ...`)
+For each **body of water** (pool, spa):
 
-### Troubleshooting
+- a switch to turn the body on and off
+- a *last temp* sensor and a *desired temp* sensor
+- a water heater entity, when at least one heater serves that body:
+  - pick a heater from the operation list to enable it, or `off` to disable heating
+  - its state is `off` (no heater selected), `idle` (heater selected but not
+    running) or `on` (heater running)
+  - `turn_on` re-selects the last heater used, which is remembered across restarts
 
-Turn on debug logging for the integration and the protocol layer:
+Equipment:
+
+- **Heaters** — a binary sensor per heater, on while it is heating any body
+- **Pumps** — a binary sensor per pump, plus power, RPM and GPM sensors when the
+  pump reports them. Power is rounded to the nearest 25 W to limit state churn;
+  RPM or GPM can fluctuate constantly depending on the pump's settings
+- **Lights and light shows** — a light entity each. Color effects are offered for
+  IntelliBrite, MagicStream and GloBrite lights, and for shows whose lights all
+  support them
+- **Featured circuits** and **circuit groups** — a switch each (for example
+  *Cleaner* or *Spa Blower*)
+- **Covers** — a cover entity each. Open/closed takes the cover's *normally on*
+  setting into account
+- **IntelliChlor** — a salt level sensor, a *Superchlorinate* switch, and an
+  output percentage number for each body the unit is configured for
+- **IntelliChem** — pH, ORP, water quality, pH tank level and ORP tank level
+  sensors, for whichever the unit reports
+- **Temperature sensors** — one per sensor in the system (air, water, solar). A
+  solar sensor can appear even on systems without solar heating
+- **Freeze protection** — a binary sensor on while freeze protection is active
+
+System:
+
+- a *Vacation mode* switch (disabled by default)
+- a binary sensor per **schedule**, on while the schedule is running (disabled by
+  default — enable them from the entity settings). A schedule the system reports
+  no state for shows as `unknown`, not `off`
+
+Temperatures are reported in the unit configured on the IntelliCenter (metric or
+English) and converted by Home Assistant to your unit system.
+
+## Connection handling
+
+The integration keeps a single TCP connection open to the IntelliCenter.
+
+- Whenever the connection has been silent for 30 seconds, it sends a small
+  request to confirm the system is still there, and reconnects if no answer
+  arrives within a further 30 seconds. Anything received counts, so a busy
+  system is never probed. This catches connections that die without the socket
+  noticing (a controller reboot, a Wi-Fi drop, a router expiring an idle NAT
+  entry), which would otherwise leave the integration showing values that never
+  change again.
+- On disconnection, entities become unavailable and reconnection is retried
+  with an exponential backoff starting at 30 seconds and capped at 5 minutes.
+- When the connection returns, entities are re-bound to their pool objects and
+  refreshed.
+- The timings are `KEEPALIVE_INTERVAL`, `KEEPALIVE_TIMEOUT` and
+  `MAX_TIME_BETWEEN_RECONNECTS` in
+  `custom_components/intellicenter/pyintellicenter/controller.py`. Raise the
+  timeout if a slow or busy system causes spurious reconnections (logged as
+  `no answer from <host> ...`).
+
+## Troubleshooting
+
+Enable debug logging for the integration and its protocol layer:
 
 ```yaml
 logger:
@@ -95,36 +125,61 @@ logger:
     custom_components.intellicenter.pyintellicenter: debug
 ```
 
-The integration also supports Home Assistant's diagnostics download, which dumps
-every pool object it tracks and their current attributes — the fastest way to
+The integration supports Home Assistant's **Download diagnostics**, which dumps
+every pool object it tracks with its current attributes — the quickest way to
 see what the system actually reports for an entity that looks wrong.
 
-Note that IntelliCenter reports an attribute it has no value for by echoing the
-attribute name back as its value (`"ACT": "ACT"`). The integration strips those,
-so such an attribute shows as unknown/absent rather than as a state.
+IntelliCenter reports an attribute it has no value for by echoing the
+attribute's name as its value (`"ACT": "ACT"`). The integration discards those,
+so such an attribute shows as unknown rather than as a state.
 
-### Examples
+## Limitations
 
-<img src="device_info.png" width="400"/>
+- Schedules are read-only: the integration reports whether each one is running
+  but does not create or edit them.
+- Switching the IntelliCenter between metric and English while the integration
+  is running can leave some values wrong until it is reloaded. Reload the
+  integration after any significant change to the pool configuration.
+- Real-hardware testing covers the maintainer's own installation. Other
+  configurations are covered by the testbench's simulated controller, which
+  cannot reproduce every firmware quirk, so reports from other setups are very
+  welcome.
 
-<img src="entities.png" width="400"/>
+## Reporting issues
 
-### Caveats
+Open an issue at
+[josehumbertoco/intellicenter/issues](https://github.com/josehumbertoco/intellicenter/issues),
+ideally with the diagnostics download and a debug log of the problem.
 
-- while I tried to make the code as robust as possible I could only test using
-  my own pool configuration. In particular, I do not have covers, chemistry, cascades,
-  multiple heaters, etc... These may work out of the box or not...
-- while the choice is metric/english on the Intellicenter is handled, changing it
-  while the integration is running can lead to some values being off.
-- In general it is recommended to reload the integration where significant changes are done to the pool configuration
-- the integration does not create or edit schedules, it only reports whether
-  each one is currently running
+## Development
 
-### Changes
+The testbench needs nothing installed, not even Home Assistant:
 
-See [CHANGELOG.md](CHANGELOG.md).
+```bash
+python3 tests/run.py          # whole testbench
+python3 tests/run.py -v       # name every check
+python3 tests/run.py protocol # only modules matching "protocol"
+```
 
-[hacs]: https://github.com/hacs/integration
-[hacsbadge]: https://img.shields.io/badge/HACS-Custom-orange
+It drives the integration against stand-ins for the Home Assistant APIs and a
+fake IntelliCenter that speaks the real wire protocol over a real socket. CI
+runs it on Python 3.12 and 3.13, along with `hassfest`. See
+[tests/README.md](tests/README.md), and [CLAUDE.md](CLAUDE.md) for an overview
+of the architecture and the protocol quirks worth knowing before changing
+anything.
+
+## Credits and license
+
+Originally written by Jean-Luc Vaillant and later maintained by David
+Radcliffe, with contributions from the community; see the git history for
+everyone involved.
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
+
+[original]: https://github.com/jlvaillant/intellicenter
+[upstream]: https://github.com/dwradcliffe/intellicenter
 [releases-shield]: https://img.shields.io/github/v/release/josehumbertoco/intellicenter
 [releases]: https://github.com/josehumbertoco/intellicenter/releases
+[license-shield]: https://img.shields.io/github/license/josehumbertoco/intellicenter
+[tests-shield]: https://github.com/josehumbertoco/intellicenter/actions/workflows/tests.yaml/badge.svg
+[tests]: https://github.com/josehumbertoco/intellicenter/actions/workflows/tests.yaml

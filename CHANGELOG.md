@@ -48,6 +48,9 @@ All notable changes to this integration are documented here.
   protocol: nothing sends `ping` since firmware 1.064, and a stray `pong` line
   would have released a flow-control slot it never held.
 - `hacs.json`: `render_readme` is now a boolean.
+- README rewritten for this fork: Marketplace installation (Home Assistant
+  2026.11 replaced HACS), requirements, an entity list checked against the
+  code, development notes, and credits to the upstream projects.
 - Testbench: the water heater stub refuses the deprecated temperature names,
   and a new check fails if any entity implements a synchronous service method.
 
