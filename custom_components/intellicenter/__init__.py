@@ -168,7 +168,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             """Stop push updates when hass stops."""
             handler.stop()
 
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_hass_stop)
+        # tied to the entry, or every reload leaves a stale listener behind
+        entry.async_on_unload(
+            hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_hass_stop)
+        )
 
         return True
     except ConnectionRefusedError as err:
@@ -339,11 +342,14 @@ class PoolEntity(Entity):
     def _connection_callback(self, is_connected):
         """Mark the entity as unavailable after being disconnected from the server."""
         if is_connected:
-            self._poolObject = self._controller.model[self._poolObject.objnam]
-            if not self._poolObject:
+            poolObject = self._controller.model[self._poolObject.objnam]
+            if not poolObject:
                 # this is for the rare case where the object the entity is mapped to
-                # had been removed from the Pentair system while we were disconnected
+                # had been removed from the Pentair system while we were disconnected.
+                # keep the object we had: setting None here would make every
+                # property of the entity raise from then on
                 return
+            self._poolObject = poolObject
         self._attr_available = is_connected
         self.async_write_ha_state()
 

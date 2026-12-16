@@ -98,7 +98,9 @@ class PoolNumber(PoolEntity, NumberEntity):
         except (TypeError, ValueError):
             return None
 
-    def set_native_value(self, value: float) -> None:
+    async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
+        # async: the synchronous variant runs in an executor thread, and the
+        # protocol's transport and flow-control state are not thread safe
         changes = {self._attribute_key: str(int(value))}
         self.requestChanges(changes)

@@ -2,6 +2,55 @@
 
 All notable changes to this integration are documented here.
 
+## 2.2.0 - 2026-12-16
+
+**Requires Home Assistant 2026.11 or later** (declared in `hacs.json`).
+
+### Home Assistant compatibility
+
+- **Moved the water heater to the `native_*` temperature API.** Home Assistant
+  2026.11 renamed `temperature_unit`, `current_temperature` and
+  `target_temperature` to `native_temperature_unit`,
+  `native_current_temperature` and `native_target_temperature`, logs a
+  deprecation warning for the old names, and stops supporting them in 2027.11.
+  Older Home Assistant releases do not know the new names, hence the new
+  minimum version. Entity ids, unique ids and attributes are unchanged.
+
+### Fixes
+
+- **Service calls are now sent from the event loop.** `switch` and `light`
+  turn on/off, the IntelliChlor output `number`, and the water heater's
+  set temperature / set operation mode were synchronous, so Home Assistant ran
+  them in an executor thread. From there they wrote to the asyncio transport
+  and updated the protocol's one-request-on-the-wire counters, none of which is
+  thread safe. A collision with a response being processed on the loop could
+  leave the request queue stalled until the keepalive closed the connection.
+  They are now the `async_*` variants; what is sent on the wire is unchanged.
+- **Water heater setpoints are rounded, not truncated.** A setpoint converted
+  between units arrives fractional (29.8 °C is 85.64 °F) and was sent as 85; it
+  is now rounded half up to 86. The target step is now 1°, matching the whole
+  degrees IntelliCenter accepts.
+- **A non numeric sensor reading now reports *unknown*.** It used to be passed
+  through as a string, which Home Assistant rejects for a sensor with a
+  measurement state class: the state write raised and the sensor stopped
+  updating. *Behaviour change:* such a reading now shows as `unknown`.
+- The `homeassistant_stop` listener is now released when the entry unloads;
+  every reload used to leave one behind.
+- A reconnection that no longer finds an entity's pool object keeps the object
+  the entity had instead of replacing it with `None`, which would have made
+  every property of the entity raise.
+
+### Housekeeping
+
+- A failure while subscribing to model updates is logged through the
+  integration's logger instead of printed to stderr.
+- Removed the leftover `pong` handling and unacknowledged ping counter from the
+  protocol: nothing sends `ping` since firmware 1.064, and a stray `pong` line
+  would have released a flow-control slot it never held.
+- `hacs.json`: `render_readme` is now a boolean.
+- Testbench: the water heater stub refuses the deprecated temperature names,
+  and a new check fails if any entity implements a synchronous service method.
+
 ## 2.1.1 - 2026-09-22
 
 ### Fixes

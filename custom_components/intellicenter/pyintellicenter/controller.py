@@ -5,7 +5,6 @@ from asyncio import Future
 from hashlib import blake2b
 import logging
 import time
-import traceback
 from typing import Optional
 
 from .attributes import (
@@ -433,9 +432,11 @@ class ModelController(BaseController):
                 res = await self.sendCmd("RequestParamList", {"objectList": query})
                 self._applyUpdates(res["objectList"])
 
-        except Exception as err:
-            traceback.print_exc()
-            raise err
+        except Exception:
+            # logged rather than printed to stderr, where Home Assistant
+            # never shows it
+            _LOGGER.exception("failed to subscribe to the model updates")
+            raise
 
     def receivedQueryResult(self, queryName: str, answer):
         """Handle the result of all 'getQuery' responses."""

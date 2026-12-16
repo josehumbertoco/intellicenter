@@ -60,8 +60,9 @@ def read_everything(entity):
     entity.extra_state_attributes
     entity.available
     for prop in ("is_on", "native_value", "state", "is_closed", "current_operation",
-                 "operation_list", "current_temperature", "target_temperature",
-                 "effect", "min_temp", "max_temp", "temperature_unit",
+                 "operation_list", "native_current_temperature",
+                 "native_target_temperature", "effect", "min_temp", "max_temp",
+                 "native_temperature_unit", "target_temperature_step",
                  "native_unit_of_measurement"):
         getattr(entity, prop, None)
 
@@ -215,17 +216,19 @@ def test_pump_power_is_rounded_to_limit_churn():
     assert by_object(built["sensor"], "PMP01", "PWR").native_value == 1000
 
 
-def test_sensor_tolerates_a_non_numeric_reading():
+def test_sensor_reports_a_non_numeric_reading_as_unknown():
+    # a measurement sensor cannot hold a non numeric state: Home Assistant
+    # raises on the state write, so the value must come back as None
     controller, _, _, built = all_platforms()
     controller.model["B1101"].update({"LSTTMP": "n/a"})
-    assert by_object(built["sensor"], "B1101", "LSTTMP").native_value == "n/a"
+    assert by_object(built["sensor"], "B1101", "LSTTMP").native_value is None
 
 
 def test_metric_system_reports_celsius():
     _, _, _, built = all_platforms(metric=True)
     assert by_object(built["sensor"], "B1101", "LSTTMP").native_unit_of_measurement == "°C"
     pool = by_object(built["water_heater"], "B1101")
-    assert pool.temperature_unit == "°C"
+    assert pool.native_temperature_unit == "°C"
     assert (pool.min_temp, pool.max_temp) == (5.0, 40.0)
 
 
@@ -233,7 +236,9 @@ def test_imperial_water_heater_limits():
     _, _, _, built = all_platforms()
     pool = by_object(built["water_heater"], "B1101")
     assert (pool.min_temp, pool.max_temp) == (40.0, 104.0)
-    assert (pool.current_temperature, pool.target_temperature) == (82.0, 84.0)
+    assert (pool.native_current_temperature, pool.native_target_temperature) == (
+        82.0, 84.0)
+    assert pool.target_temperature_step == 1.0
     assert pool.state == "on"
 
 
@@ -249,7 +254,8 @@ def test_water_heater_state_reflects_idle_and_off():
 def test_water_heater_without_a_reading_reports_nothing():
     _, _, _, built = all_platforms(objects=DEGRADED)
     spa = by_object(built["water_heater"], "B1202")
-    assert spa.current_temperature is None and spa.target_temperature is None
+    assert spa.native_current_temperature is None
+    assert spa.native_target_temperature is None
 
 
 def test_water_heater_only_offers_heaters_that_serve_the_body():
@@ -336,3 +342,33 @@ def test_reconnecting_rebinds_entities_to_the_refreshed_object():
     dispatcher.async_dispatcher_send(hass, signal, True)
     assert schedule._poolObject is replacement
     assert schedule.is_on is False
+
+
+# Home Assistant runs the synchronous service methods in an executor thread.
+# Every one of them ends in a transport write and touches the protocol's
+# flow-control counters, neither of which is thread safe, so only the async
+# variants, which run on the event loop, may be implemented.
+SYNC_SERVICE_METHODS = {
+    "turn_on", "turn_off", "toggle", "set_native_value", "set_temperature",
+    "set_operation_mode", "open_cover", "close_cover",
+}
+
+
+def test_service_methods_run_on_the_event_loop():
+    _, _, _, built = all_platforms()
+    for entities in built.values():
+        for entity in entities:
+            for klass in type(entity).__mro__:
+                if not klass.__module__.startswith("custom_components"):
+                    continue
+                sync = SYNC_SERVICE_METHODS & set(vars(klass))
+                assert not sync, (
+                    f"{klass.__qualname__} implements {sorted(sync)}: "
+                    "use the async_ variants")
+
+
+def test_water_heater_uses_the_native_temperature_api():
+    from homeassistant.components.water_heater import DEPRECATED_MEMBERS
+    for klass in water_heater.PoolWaterHeater.__mro__:
+        if klass.__module__.startswith("custom_components"):
+            assert not DEPRECATED_MEMBERS & set(vars(klass)), klass

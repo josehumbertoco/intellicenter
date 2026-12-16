@@ -37,25 +37,25 @@ def only_change(controller, transport):
 
 def test_switch_turns_a_body_on():
     controller, transport, entities = platform(switch)
-    by_object(entities, "B1101").turn_on()
+    asyncio.run(by_object(entities, "B1101").async_turn_on())
     assert only_change(controller, transport) == ("B1101", {"STATUS": "ON"})
 
 
 def test_switch_turns_a_body_off():
     controller, transport, entities = platform(switch)
-    by_object(entities, "B1101").turn_off()
+    asyncio.run(by_object(entities, "B1101").async_turn_off())
     assert only_change(controller, transport) == ("B1101", {"STATUS": "OFF"})
 
 
 def test_switch_drives_a_featured_circuit():
     controller, transport, entities = platform(switch)
-    by_object(entities, "C0001").turn_on()
+    asyncio.run(by_object(entities, "C0001").async_turn_on())
     assert only_change(controller, transport) == ("C0001", {"STATUS": "ON"})
 
 
 def test_superchlorinate_switch_writes_its_own_attribute():
     controller, transport, entities = platform(switch)
-    by_object(entities, "CHL01", "SUPER").turn_on()
+    asyncio.run(by_object(entities, "CHL01", "SUPER").async_turn_on())
     assert only_change(controller, transport) == ("CHL01", {"SUPER": "ON"})
 
 
@@ -63,13 +63,13 @@ def test_vacation_mode_switch_writes_the_system_object():
     controller, transport, entities = platform(switch)
     vacation = by_object(entities, "_5451", "VACFLO")
     assert vacation._attr_entity_registry_enabled_default is False
-    vacation.turn_on()
+    asyncio.run(vacation.async_turn_on())
     assert only_change(controller, transport) == ("_5451", {"VACFLO": "ON"})
 
 
 def test_light_turns_on_and_off():
     controller, transport, entities = platform(light)
-    by_object(entities, "C0002").turn_off()
+    asyncio.run(by_object(entities, "C0002").async_turn_off())
     assert only_change(controller, transport) == ("C0002", {"STATUS": "OFF"})
 
 
@@ -77,7 +77,7 @@ def test_light_effect_is_written_to_act_not_use():
     controller, transport, entities = platform(light)
     bulb = by_object(entities, "C0002")
     assert "Caribbean" in bulb.effect_list
-    bulb.turn_on(effect="Caribbean")
+    asyncio.run(bulb.async_turn_on(effect="Caribbean"))
     # the system takes the new colour on ACT but reports it back on USE
     assert only_change(controller, transport) == (
         "C0002", {"STATUS": "ON", "ACT": "CARIB"})
@@ -85,7 +85,7 @@ def test_light_effect_is_written_to_act_not_use():
 
 def test_light_ignores_an_unknown_effect():
     controller, transport, entities = platform(light)
-    by_object(entities, "C0002").turn_on(effect="Nonsense")
+    asyncio.run(by_object(entities, "C0002").async_turn_on(effect="Nonsense"))
     assert only_change(controller, transport) == ("C0002", {"STATUS": "ON"})
 
 
@@ -117,7 +117,7 @@ def test_number_writes_a_whole_percentage():
     controller, transport, entities = platform(number)
     pool_output = entities[0]
     assert pool_output.native_value == 50.0
-    pool_output.set_native_value(72.4)
+    asyncio.run(pool_output.async_set_native_value(72.4))
     assert only_change(controller, transport) == ("CHL01", {"PRIM": "72"})
 
 
@@ -129,8 +129,18 @@ def test_number_covers_each_configured_body():
 
 def test_water_heater_sets_the_target_temperature():
     controller, transport, entities = platform(water_heater)
-    by_object(entities, "B1101").set_temperature(temperature=86.0)
+    asyncio.run(by_object(entities, "B1101").async_set_temperature(temperature=86.0))
     assert only_change(controller, transport) == ("B1101", {"LOTMP": "86"})
+
+
+def test_water_heater_rounds_a_converted_setpoint():
+    # a Celsius setpoint converted for a Fahrenheit system arrives fractional:
+    # 29.5 C is 85.1 F, 29.8 C is 85.64 F
+    for sent, written in ((85.1, "85"), (85.64, "86"), (85.5, "86")):
+        controller, transport, entities = platform(water_heater)
+        asyncio.run(
+            by_object(entities, "B1101").async_set_temperature(temperature=sent))
+        assert only_change(controller, transport) == ("B1101", {"LOTMP": written})
 
 
 def test_water_heater_selects_a_heater_by_name():
@@ -138,7 +148,7 @@ def test_water_heater_selects_a_heater_by_name():
     pool = by_object(entities, "B1101")
     assert pool.operation_list == ["off", "Gas Heater"]
     assert pool.current_operation == "Gas Heater"
-    pool.set_operation_mode("Gas Heater")
+    asyncio.run(pool.async_set_operation_mode("Gas Heater"))
     assert only_change(controller, transport) == ("B1101", {"HEATER": "H0001"})
 
 
@@ -161,6 +171,6 @@ def test_service_calls_do_not_write_state_optimistically():
     controller, transport, entities = platform(switch)
     body = by_object(entities, "B1101")
     writes = getattr(body, "state_writes", 0)
-    body.turn_off()
+    asyncio.run(body.async_turn_off())
     assert body.is_on is True, "state must follow the system, not the request"
     assert getattr(body, "state_writes", 0) == writes

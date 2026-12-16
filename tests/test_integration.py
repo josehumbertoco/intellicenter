@@ -51,6 +51,8 @@ def test_setup_registers_the_handler_then_connects():
             assert await async_setup_entry(hass, entry) is True
             # the handler must be registered before anything can look it up
             assert hass.data[DOMAIN]["e1"] is not None
+            # the stop listener is released with the entry, not leaked per reload
+            assert len(entry.on_unload) == 1
             for _ in range(200):
                 await asyncio.sleep(0.02)
                 if hass.config_entries.forwarded:
